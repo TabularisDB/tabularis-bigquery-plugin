@@ -55,6 +55,8 @@
     "routines": true,
     "routine_management": true,
     "triggers": false,
+    "server_sessions": true,
+    "server_session_cancel": true,
     "file_based": false,
     "folder_based": false,
     "no_connection_required": false,

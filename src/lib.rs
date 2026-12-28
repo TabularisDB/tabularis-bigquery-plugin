@@ -13,6 +13,7 @@ pub mod routines;
 pub mod rpc;
 pub mod schema_ddl;
 pub mod server;
+pub mod server_sessions;
 pub mod session;
 pub mod sql;
 pub mod statements;

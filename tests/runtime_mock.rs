@@ -93,7 +93,10 @@ async fn sends_idempotent_labelled_jobs_and_reuses_them_for_later_pages() {
     let posts = bodies(&server, "POST", QUERIES).await;
     assert_eq!(posts.len(), 1, "page 2 must not run the SQL again");
     let body = &posts[0];
-    assert_eq!(body["labels"], json!({"client": "tabularis"}));
+    assert_eq!(body["labels"]["client"], "tabularis");
+    assert!(body["labels"]["tabularis_run"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty()));
     assert_eq!(body["jobTimeoutMs"], "110000");
     assert_eq!(body["formatOptions"], json!({"useInt64Timestamp": true}));
     assert_eq!(body["maxResults"], 2);

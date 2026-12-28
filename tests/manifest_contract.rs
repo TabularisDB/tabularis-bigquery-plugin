@@ -45,6 +45,8 @@ fn manifest_declares_bigquery_feature_coverage() {
     let manifest: Value = serde_json::from_str(include_str!("../.tabularium")).unwrap();
     let capabilities = &manifest["capabilities"];
     assert_eq!(capabilities["routine_management"], true);
+    assert_eq!(capabilities["server_sessions"], true);
+    assert_eq!(capabilities["server_session_cancel"], true);
     assert_eq!(capabilities["materialized_views"], true);
     assert_eq!(capabilities["alter_primary_key"], true);
     assert_eq!(capabilities["column_comments"], true);
