@@ -64,6 +64,15 @@ pub async fn handle_request(request: Value) -> Value {
         "execute_query_batch" => handlers::query::execute_query_batch(id, &params).await,
         "explain_query" => handlers::query::explain_query(id, &params).await,
         "release_session" => handlers::query::release_session(id, &params).await,
+        "list_server_sessions" => {
+            handlers::server_sessions::list_server_sessions(id, &params).await
+        }
+        "cancel_server_session" => {
+            handlers::server_sessions::cancel_server_session(id, &params).await
+        }
+        "terminate_server_session" => {
+            handlers::server_sessions::terminate_server_session(id, &params).await
+        }
         "insert_record" => handlers::crud::insert_record(id, &params).await,
         "update_record" => handlers::crud::update_record(id, &params).await,
         "delete_record" => handlers::crud::delete_record(id, &params).await,

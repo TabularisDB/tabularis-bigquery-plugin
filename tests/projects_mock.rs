@@ -101,7 +101,10 @@ async fn row_edits_use_the_job_runtime_with_typed_parameters() {
     assert_eq!(sent.len(), 1);
     let body = &sent[0];
     assert!(body["requestId"].as_str().is_some_and(|id| !id.is_empty()));
-    assert_eq!(body["labels"], json!({"client": "tabularis"}));
+    assert_eq!(body["labels"]["client"], "tabularis");
+    assert!(body["labels"]["tabularis_run"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty()));
     assert!(body["jobTimeoutMs"].is_string());
     assert_eq!(body["location"], "EU");
     assert_eq!(

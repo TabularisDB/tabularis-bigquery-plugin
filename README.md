@@ -36,6 +36,7 @@ Requires Tabularis 0.29.0 or later.
 - Nested `STRUCT`, repeated `ARRAY`, `JSON`, `BYTES`, temporal, numeric and geography value conversion
 - GoogleSQL editor support declared through `sql_syntax`: script splitting with `BEGIN … END` blocks, triple-quoted and raw strings, `#` comments, BigQuery formatting and autocomplete keywords
 - GoogleSQL query execution with idempotent, labelled jobs, server-side job timeouts and cancellation
+- Server Sessions view: inspect running and pending BigQuery query jobs across the billing project and cancel jobs in any location
 - Exact result pagination that reuses the finished job for later pages instead of running the SQL again
 - Free table browsing through `tabledata.list` for plain `SELECT * FROM table` queries
 - Editor sessions: temporary tables, variables and multi-statement transactions survive between runs
@@ -123,6 +124,8 @@ The exact IAM role depends on the enabled operations. Grant the least privilege 
 | List projects for multi-project browsing | `resourcemanager.projects.get` on each listed project | Any role granting BigQuery access to the project |
 | Edit rows, alter tables, create and drop views and routines | `bigquery.tables.update`, `bigquery.tables.updateData`, `bigquery.tables.create`, `bigquery.tables.delete`, `bigquery.routines.create`, `bigquery.routines.update`, `bigquery.routines.delete` | BigQuery Data Editor |
 | Refresh materialized views | `bigquery.tables.updateData` on the view and read access to its base tables | BigQuery Data Editor |
+| List active query jobs (`list_server_sessions`) | `bigquery.jobs.listAll` for all users' full job details, or `bigquery.jobs.list` / `bigquery.jobs.create` for your own jobs (automatic fallback on `accessDenied` 403) | BigQuery Resource Viewer (all users) or BigQuery Job User (own jobs) |
+| Cancel running or pending query jobs (`cancel_server_session`) | `bigquery.jobs.create` for your own jobs, or `bigquery.jobs.update` on the billing project for any user's jobs | BigQuery Job User (own jobs) or BigQuery Admin (any user's jobs) |
 
 When projects cannot be listed, the project list falls back to the configured, billing and additional projects.
 
@@ -217,6 +220,10 @@ The plugin writes protocol responses only to stdout. Diagnostics are written to 
 - Rows still in the streaming buffer cannot be updated or deleted; the plugin reports this with a clear message.
 - General-purpose indexes are not available in BigQuery. Search and vector indexes use `CREATE SEARCH INDEX` / `CREATE VECTOR INDEX` in a query tab; the index editor only drops the informational primary key.
 - Metadata queries, DDL and row edits run through the same job path as editor queries: `requestId`, retries, `jobTimeoutMs`, labels, error hints and cancellation apply to every statement the plugin sends.
+- Server Sessions RPCs (requires Tabularis 0.36.0 or later) map to the BigQuery Jobs API in the billing project:
+  - `list_server_sessions` calls `jobs.list` with `allUsers=true`, `projection=full`, and `stateFilter=running&stateFilter=pending`, filtering to query jobs (`configuration.query`) and marking jobs launched by this plugin process with `is_current: true` (via a pre-registered `tabularis_run` label and job ID tracking). If `allUsers=true` returns an `accessDenied` HTTP 403, it automatically falls back to `allUsers=false` to show only the caller's own jobs; if self-listing also fails with `accessDenied` 403, it surfaces the missing job-listing permissions.
+  - `cancel_server_session` strictly validates `session_id` (`<location>:<jobId>` or `<jobId>`) before making any authentication or API call, then calls `jobs.cancel` with the job's location (or the connection's configured location for bare job IDs).
+  - `terminate_server_session` validates `session_id` and returns JSON-RPC `-32601` because BigQuery is a serverless query engine without persistent server connections to terminate; use `cancel_server_session` instead.
 
 ## License
 

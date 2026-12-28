@@ -246,9 +246,12 @@ impl BigQueryClient {
         let max_results = if rows_requested { page_size } else { 0 };
         let deadline = Instant::now() + self.timeout;
 
+        let run_id = uuid::Uuid::new_v4().simple().to_string();
+        let _active_run = crate::server_sessions::track_active_run(self.job_project(), &run_id);
         let (job, initial) = self
-            .start_query(request, session.as_deref_mut(), max_results)
+            .start_query(request, session.as_deref_mut(), max_results, &run_id)
             .await?;
+        let _active_job = crate::server_sessions::track_active_job(&job.project, &job.job_id);
         let canceller = self.canceller(job.clone());
         cancel::register_job(canceller);
         let outcome = async {
@@ -402,6 +405,7 @@ impl BigQueryClient {
         request: &QueryRequest<'_>,
         session: Option<&mut SessionState>,
         max_results: u32,
+        run_id: &str,
     ) -> Result<(JobRef, Value), String> {
         let mut body = json!({
             "query": request.sql,
@@ -410,7 +414,10 @@ impl BigQueryClient {
             "timeoutMs": WAIT_SLICE_MS.min(self.timeout.as_millis() as u64),
             "maxResults": max_results,
             "jobTimeoutMs": self.timeout.as_millis().to_string(),
-            "labels": {"client": "tabularis"},
+            "labels": {
+                "client": "tabularis",
+                crate::server_sessions::TABULARIS_RUN_LABEL: run_id,
+            },
             "formatOptions": {"useInt64Timestamp": true}
         });
         if !request.parameters.is_empty() {
@@ -650,10 +657,12 @@ impl BigQueryClient {
         ))
     }
 
-    /// Ask BigQuery to stop a job. Errors are ignored by callers: the job may
-    /// already have finished.
-    pub async fn cancel_job(&self, job: &JobRef) -> Result<(), String> {
-        let url = self.url(&["projects", &job.project, "jobs", &job.job_id, "cancel"])?;
+    /// Ask BigQuery to stop a job, returning the raw `CallError` so callers
+    /// can distinguish HTTP 404/403 status codes.
+    pub(super) async fn cancel_job_raw(&self, job: &JobRef) -> Result<(), CallError> {
+        let url = self
+            .url(&["projects", &job.project, "jobs", &job.job_id, "cancel"])
+            .map_err(CallError::Other)?;
         let mut query = Vec::new();
         if let Some(location) = &job.location {
             query.push(("location".to_string(), location.clone()));
@@ -661,7 +670,12 @@ impl BigQueryClient {
         self.call(reqwest::Method::POST, url, &query, None)
             .await
             .map(|_| ())
-            .map_err(String::from)
+    }
+
+    /// Ask BigQuery to stop a job. Errors are ignored by callers: the job may
+    /// already have finished.
+    pub async fn cancel_job(&self, job: &JobRef) -> Result<(), String> {
+        self.cancel_job_raw(job).await.map_err(String::from)
     }
 
     fn canceller(&self, job: JobRef) -> JobCanceller {

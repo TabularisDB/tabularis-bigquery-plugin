@@ -12,6 +12,7 @@ use crate::bigquery::{FieldSchema, QueryOutput};
 use crate::models::ConnectionParams;
 
 mod jobs;
+mod server_sessions;
 mod tabledata;
 mod transport;
 
